@@ -75,7 +75,7 @@ function startTimer(s){stopTimer();remaining=s;showTimer();tick=setInterval(()=>
 function exportData(){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=u;a.download='workout-dati.json';a.click();URL.revokeObjectURL(u)}refresh();
 
 // --- Food photo AI diary ---
-const FOOD_API_URL = 'INSERISCI_QUI_URL_WORKER_CLOUDFLARE';
+const FOOD_API_URL = 'https://workout-food-ai.alessandro-bonanni.workers.dev';
 let currentFoodItems=[];
 const initialMeasurements=[{date:'2026-12-12',weight:84.7,fat:24.8,bmi:26.1,visceral:13,muscle:58.3,bmr:1403,waist:null,hips:null,notes:'Rilevamento iniziale comunicato: bilancia smart.'}];
 function measurements(){let a=JSON.parse(localStorage.getItem('bodyMeasurements')||'null');if(!a){a=initialMeasurements;localStorage.setItem('bodyMeasurements',JSON.stringify(a))}return a}
