@@ -32,7 +32,7 @@ const workouts=[
 {code:'D',name:'Spalle e braccia',items:[['Shoulder press alla macchina','3 × 8–10','2 min','Non compensare inarcando la schiena.'],['Alzate laterali alla macchina','4 × 10–20','60–90 s','Priorità al deltoide laterale; controllo continuo.'],['Alzate laterali al cavo, un braccio','3 × 12–15','60–90 s','Tensione costante, senza slancio.'],['Reverse fly ai cavi','3 × 12–20','60–90 s','Deltoide posteriore; evita di trasformarlo in un rematore.'],['Curl al cavo dietro il corpo','3 × 10–12','75–90 s','Braccio leggermente dietro il busto; ROM tollerato.'],['Curl inverso EZ','2 × 12–15','75–90 s','Brachiale e brachioradiale; carico moderato.'],['Pushdown con barra','3 × 10–12','75–90 s','Gomiti fermi; evita lo slancio.'],['Estensioni tricipiti sopra la testa al cavo','2 × 12–15','75–90 s','Allena il capo lungo; senza dolore al gomito.']]},
 {code:'E',name:'Richiamo petto e schiena',items:[['Distensioni orizzontali alla macchina','2 × 10–12','90–120 s','1–2 RIR; non trasformare il richiamo in una seduta massimale.'],['Croci ai cavi','2 × 12–15','60–90 s','Controlla la fase di allungamento.'],['Lat machine presa supina','2 × 10–12','90–120 s','Non oscillare con il busto.'],['Rematore basso alla macchina','2 × 10–12','90–120 s','Pausa breve in chiusura, scapole controllate.'],['Alzate laterali al cavo','2 × 15–20','60–90 s','Serie pulite, fermati prima che la tecnica ceda.']]}
 ];
-let data=JSON.parse(localStorage.getItem('workoutData')||'{"next":0,"sessions":[],"logs":{}}'),nextIndex=data.next||0,current=0,tick=null,remaining=90;
+let data=JSON.parse(localStorage.getItem('workoutData')||'{"next":0,"sessions":[],"logs":{}}');if(!Array.isArray(data.sessions))data.sessions=[];if(!data.logs||typeof data.logs!=='object')data.logs={};let nextIndex=data.next||0,current=0,tick=null,remaining=90;
 function save(){localStorage.setItem('workoutData',JSON.stringify(data));refresh()}
 function refresh(){document.getElementById('nextTitle').textContent='Seduta '+workouts[nextIndex].code+' · '+workouts[nextIndex].name;document.getElementById('countSessions').textContent=data.sessions.length;document.getElementById('countSets').textContent=Object.values(data.logs).reduce((a,b)=>a+b.length,0);document.getElementById('lastDate').textContent=data.sessions.length?new Date(data.sessions[data.sessions.length-1].date).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):'—';document.getElementById('sessionList').innerHTML=workouts.map((w,i)=>`<div class="card row"><div><b>${w.code} · ${w.name}</b><div class="muted">${w.items.length} esercizi</div></div><button onclick="openWorkout(${i})">Apri</button></div>`).join('')}
 function openWorkout(i){current=i;stopTimer();document.getElementById('home').classList.add('hidden');document.getElementById('history').classList.add('hidden');document.getElementById('physiology').classList.add('hidden');document.getElementById('workout').classList.remove('hidden');let w=workouts[i];document.getElementById('workoutCode').textContent='SEDUTA '+w.code;document.getElementById('workoutTitle').textContent=w.name;document.getElementById('exerciseList').innerHTML=w.items.map((e,j)=>{let n=parseInt(e[1]),key=w.code+'-'+j,logs=data.logs[key]||[];return `<article class="card exercise"><div class="row"><h3>${j+1}. ${e[0]}</h3><span class="pill">${e[1]}</span></div><div class="muted">Recupero: ${e[2]}</div><p>${e[3]}</p><div class="setrow"><span class="small">Serie</span><span class="small">Kg</span><span class="small">Reps</span><span class="small">RIR</span><span class="small">OK</span></div>${Array.from({length:n},(_,k)=>{let l=logs[k]||{};return `<div class="setrow"><b>${k+1}</b><input type="number" step="0.5" placeholder="kg" value="${l.kg??''}" id="${key}-${k}-kg"><input type="number" placeholder="reps" value="${l.reps??''}" id="${key}-${k}-reps"><input type="number" placeholder="RIR" value="${l.rir??''}" id="${key}-${k}-rir"><button class="${l.done?'done':''}" id="${key}-${k}-ok" onclick="toggleSet('${key}',${k})">${l.done?'✓':'○'}</button></div>`}).join('')}</article>`}).join('');}
@@ -52,39 +52,32 @@ function renderMeasurements(){let a=measurements();document.getElementById('meas
 function exportMeasurements(){let a=measurements(),cols=['date','weight','fat','bmi','visceral','muscle','bmr','waist','hips','notes'],csv=[cols.join(';'),...a.map(x=>cols.map(k=>'"'+String(x[k]??'').replace(/"/g,'""')+'"').join(';'))].join('\n'),u=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'})),el=document.createElement('a');el.href=u;el.download='monitoraggio-fisiologico.csv';el.click();URL.revokeObjectURL(u)}
 
 
-/* Storico dettagliato delle sessioni: estensione compatibile con i dati esistenti. */
+/* Storico dettagliato: mantiene tutte le registrazioni già presenti. */
 let activeWorkoutStartedAt=null;
-const originalOpenWorkout=openWorkout;
-openWorkout=function(i){originalOpenWorkout(i);activeWorkoutStartedAt=Date.now();};
-function formatWorkoutDuration(ms){if(ms==null||!Number.isFinite(ms))return 'Non disponibile';let total=Math.max(0,Math.floor(ms/1000)),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),sec=total%60;return h?`${h} h ${m} min`:(m?`${m} min ${sec} s`:`${sec} s`)}
+function formatWorkoutDuration(ms){if(ms==null||!Number.isFinite(Number(ms)))return 'Non disponibile';let total=Math.max(0,Math.floor(Number(ms)/1000)),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),sec=total%60;return h?`${h} h ${m} min`:(m?`${m} min ${sec} s`:`${sec} s`)}
+const baseOpenWorkout=openWorkout;
+openWorkout=function(i){activeWorkoutStartedAt=Date.now();baseOpenWorkout(i);};
 function finishWorkout(){
- const w=workouts[current],started=activeWorkoutStartedAt||Date.now(),exercises=w.items.map((e,j)=>{
-  const key=w.code+'-'+j,n=parseInt(e[1])||0,sets=[];
-  for(let k=0;k<n;k++){
-   const kg=document.getElementById(`${key}-${k}-kg`),reps=document.getElementById(`${key}-${k}-reps`),rir=document.getElementById(`${key}-${k}-rir`),ok=document.getElementById(`${key}-${k}-ok`);
-   sets.push({number:k+1,kg:kg?kg.value:'',reps:reps?reps.value:'',rir:rir?rir.value:'',done:!!(ok&&ok.classList.contains('done'))});
-  }
-  return {name:e[0],prescription:e[1],rest:e[2],sets};
- });
- const notes=prompt('Aggiungi eventuali note per questa seduta (facoltativo):','')||'';
- const completedAt=Date.now();
- data.sessions.push({id:'session-'+completedAt+'-'+Math.random().toString(36).slice(2,8),code:w.code,name:w.name,date:new Date(completedAt).toISOString(),startedAt:new Date(started).toISOString(),completedAt:new Date(completedAt).toISOString(),durationMs:completedAt-started,notes,exercises});
+ const w=workouts[current],started=activeWorkoutStartedAt||Date.now(),completed=Date.now();
+ const exercises=w.items.map((e,j)=>{const key=w.code+'-'+j,n=parseInt(e[1])||0,sets=[];for(let k=0;k<n;k++){const get=id=>document.getElementById(`${key}-${k}-${id}`);const kg=get('kg'),reps=get('reps'),rir=get('rir'),ok=document.getElementById(`${key}-${k}-ok`);sets.push({number:k+1,kg:kg?kg.value:'',reps:reps?reps.value:'',rir:rir?rir.value:'',done:!!(ok&&ok.classList.contains('done'))});}return{name:e[0],prescription:e[1],rest:e[2],sets};});
+ let notes=prompt('Aggiungi eventuali note per questa seduta (facoltativo):','');if(notes===null)notes='';
+ if(!Array.isArray(data.sessions))data.sessions=[];
+ data.sessions.push({id:'session-'+completed+'-'+Math.random().toString(36).slice(2,8),code:w.code,name:w.name,date:new Date(completed).toISOString(),startedAt:new Date(started).toISOString(),completedAt:new Date(completed).toISOString(),durationMs:completed-started,notes,exercises});
  data.next=(current+1)%5;nextIndex=data.next;activeWorkoutStartedAt=null;save();goHome();alert('Seduta completata. La prossima sarà la seduta '+workouts[nextIndex].code+'.');
 }
 function showHistory(){
- stopTimer();document.getElementById('home').classList.add('hidden');document.getElementById('workout').classList.add('hidden');document.getElementById('physiology').classList.add('hidden');document.getElementById('history').classList.remove('hidden');
- document.getElementById('historyList').innerHTML=data.sessions.slice().reverse().map(s=>`<div class="historyitem" role="button" tabindex="0" style="cursor:pointer" onclick="showSessionDetail('${String(s.id||'').replace(/'/g,'')}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSessionDetail('${String(s.id||'').replace(/'/g,'')}')}"><b>Seduta ${escapeHtml(s.code)} · ${escapeHtml(s.name)}</b><div class="muted">${new Date(s.date).toLocaleString('it-IT')}</div><div class="muted">${s.exercises?'Durata: '+formatWorkoutDuration(s.durationMs):'Dettaglio non disponibile per questa vecchia registrazione'}</div></div>`).join('')||'<p>Non hai ancora completato sedute.</p>';
+ stopTimer();
+ /* Rilegge lo stesso archivio persistente prima di mostrarlo, senza sovrascriverlo. */
+ try{const stored=JSON.parse(localStorage.getItem('workoutData')||'null');if(stored&&Array.isArray(stored.sessions)){data=stored;nextIndex=Number.isInteger(data.next)?data.next:0;}}catch(e){console.warn('Archivio allenamenti non leggibile',e)}
+ if(!Array.isArray(data.sessions))data.sessions=[];
+ ['home','workout','physiology'].forEach(id=>document.getElementById(id).classList.add('hidden'));document.getElementById('history').classList.remove('hidden');
+ const rows=data.sessions.map((s,index)=>({s,index})).reverse();
+ document.getElementById('historyList').innerHTML=rows.map(({s,index})=>{const date=s.date?new Date(s.date).toLocaleString('it-IT'):'Data non disponibile';const detail=s.exercises?'Durata: '+formatWorkoutDuration(s.durationMs):'Dettaglio esercizi non disponibile per questa vecchia registrazione';return `<div class="historyitem" role="button" tabindex="0" style="cursor:pointer" onclick="showSessionDetailByIndex(${index})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSessionDetailByIndex(${index})}"><b>Seduta ${escapeHtml(s.code||'?')} · ${escapeHtml(s.name||'Allenamento')}</b><div class="muted">${escapeHtml(date)}</div><div class="muted">${detail}</div><div class="muted">Apri dettagli →</div></div>`}).join('')||'<p>Non hai ancora completato sedute.</p>';
 }
-function showSessionDetail(id){
- const s=data.sessions.find(x=>x.id===id);if(!s)return;
- let html=`<div class="card"><button onclick="showHistory()">← Torna allo storico</button><h2>Seduta ${escapeHtml(s.code)} · ${escapeHtml(s.name)}</h2><p class="muted">${new Date(s.date).toLocaleString('it-IT')}</p>`;
- if(s.exercises){html+=`<p><b>Durata:</b> ${formatWorkoutDuration(s.durationMs)}</p>`;
-  if(s.notes)html+=`<p><b>Note:</b> ${escapeHtml(s.notes)}</p>`;
-  html+=s.exercises.map(ex=>`<article class="card exercise"><h3>${escapeHtml(ex.name)}</h3><div class="muted">Obiettivo: ${escapeHtml(ex.prescription||'—')} · Recupero: ${escapeHtml(ex.rest||'—')}</div><div class="setrow"><span>Serie</span><span>Kg</span><span>Reps</span><span>RIR</span><span>Stato</span></div>${(ex.sets||[]).map(st=>`<div class="setrow"><b>${st.number}</b><span>${escapeHtml(st.kg||'—')}</span><span>${escapeHtml(st.reps||'—')}</span><span>${escapeHtml(st.rir||'—')}</span><span>${st.done?'✓ OK':'Non completata'}</span></div>`).join('')}</article>`).join('');
- }else{html+='<p>I dettagli degli esercizi e delle serie non sono disponibili per questa registrazione precedente all’aggiornamento dello storico.</p>';}
- html+=`<button class="danger" onclick="deleteSession('${String(s.id||'').replace(/'/g,'')}')">Elimina questa seduta</button></div>`;
- document.getElementById('historyList').innerHTML=html;
+function showSessionDetailByIndex(index){const s=data.sessions[index];if(!s)return;let html=`<div class="card"><button onclick="showHistory()">← Torna allo storico</button><h2>Seduta ${escapeHtml(s.code||'?')} · ${escapeHtml(s.name||'Allenamento')}</h2><p class="muted">${escapeHtml(s.date?new Date(s.date).toLocaleString('it-IT'):'Data non disponibile')}</p>`;
+ if(Array.isArray(s.exercises)){html+=`<p><b>Durata:</b> ${formatWorkoutDuration(s.durationMs)}</p>`;if(s.notes)html+=`<p><b>Note:</b> ${escapeHtml(s.notes)}</p>`;html+=s.exercises.map(ex=>`<article class="card exercise"><h3>${escapeHtml(ex.name||'Esercizio')}</h3><div class="muted">Obiettivo: ${escapeHtml(ex.prescription||'—')} · Recupero: ${escapeHtml(ex.rest||'—')}</div><div class="setrow"><span>Serie</span><span>Kg</span><span>Reps</span><span>RIR</span><span>Stato</span></div>${(ex.sets||[]).map(st=>`<div class="setrow"><b>${st.number??''}</b><span>${escapeHtml(st.kg||'—')}</span><span>${escapeHtml(st.reps||'—')}</span><span>${escapeHtml(st.rir||'—')}</span><span>${st.done?'✓ OK':'Non completata'}</span></div>`).join('')}</article>`).join('');}else{html+='<p>I dettagli degli esercizi e delle serie non sono disponibili per questa registrazione precedente. La seduta e la sua data sono state conservate.</p>';}
+ html+=`<button class="danger" onclick="deleteSessionByIndex(${index})">Elimina questa seduta</button></div>`;document.getElementById('historyList').innerHTML=html;
 }
-function deleteSession(id){if(!confirm('Vuoi eliminare definitivamente questa seduta dallo storico?'))return;data.sessions=data.sessions.filter(s=>s.id!==id);save();showHistory();}
+function deleteSessionByIndex(index){if(!confirm('Vuoi eliminare definitivamente questa seduta dallo storico?'))return;data.sessions.splice(index,1);save();showHistory();}
 
 </script></body></html>
