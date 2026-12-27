@@ -50,4 +50,41 @@ function addMeasurement(){const ids=['mWeight','mFat','mBmi','mVisceral','mMuscl
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderMeasurements(){let a=measurements();document.getElementById('measurementHistory').innerHTML=a.slice().reverse().map(x=>`<div class="historyitem"><b>${new Date(x.date+'T12:00:00').toLocaleDateString('it-IT')}</b><div class="muted">Peso ${x.weight??'—'} kg · Grasso ${x.fat??'—'}% · BMI ${x.bmi??'—'} · Viscerale ${x.visceral??'—'} · Muscolo ${x.muscle??'—'} kg · Vita ${x.waist??'—'} cm</div>${x.notes?`<div class="note">${escapeHtml(x.notes)}</div>`:''}</div>`).join('');let first=a[0],last=a[a.length-1];if(a.length>1){let parts=[];[['peso','weight',' kg'],['grasso','fat',' punti %'],['massa muscolare','muscle',' kg'],['girovita','waist',' cm']].forEach(([n,k,u])=>{if(first[k]!=null&&last[k]!=null)parts.push(`${n}: ${first[k]} → ${last[k]}${u} (variazione ${(last[k]-first[k]).toFixed(1)}${u})`)});document.getElementById('measurementAnalysis').textContent=parts.length?'Confronto primo/ultimo rilevamento: '+parts.join(' · ')+'. Per interpretare la tendenza servono misure ripetute e condizioni comparabili.':'Aggiungi i parametri mancanti nei prossimi rilevamenti per rendere il confronto più utile.'}else document.getElementById('measurementAnalysis').textContent='È presente il rilevamento iniziale del 12/12/2026. Aggiungi un nuovo rilevamento tra 2–3 settimane per iniziare il confronto.'}
 function exportMeasurements(){let a=measurements(),cols=['date','weight','fat','bmi','visceral','muscle','bmr','waist','hips','notes'],csv=[cols.join(';'),...a.map(x=>cols.map(k=>'"'+String(x[k]??'').replace(/"/g,'""')+'"').join(';'))].join('\n'),u=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'})),el=document.createElement('a');el.href=u;el.download='monitoraggio-fisiologico.csv';el.click();URL.revokeObjectURL(u)}
+
+
+/* Storico dettagliato delle sessioni: estensione compatibile con i dati esistenti. */
+let activeWorkoutStartedAt=null;
+const originalOpenWorkout=openWorkout;
+openWorkout=function(i){originalOpenWorkout(i);activeWorkoutStartedAt=Date.now();};
+function formatWorkoutDuration(ms){if(ms==null||!Number.isFinite(ms))return 'Non disponibile';let total=Math.max(0,Math.floor(ms/1000)),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),sec=total%60;return h?`${h} h ${m} min`:(m?`${m} min ${sec} s`:`${sec} s`)}
+function finishWorkout(){
+ const w=workouts[current],started=activeWorkoutStartedAt||Date.now(),exercises=w.items.map((e,j)=>{
+  const key=w.code+'-'+j,n=parseInt(e[1])||0,sets=[];
+  for(let k=0;k<n;k++){
+   const kg=document.getElementById(`${key}-${k}-kg`),reps=document.getElementById(`${key}-${k}-reps`),rir=document.getElementById(`${key}-${k}-rir`),ok=document.getElementById(`${key}-${k}-ok`);
+   sets.push({number:k+1,kg:kg?kg.value:'',reps:reps?reps.value:'',rir:rir?rir.value:'',done:!!(ok&&ok.classList.contains('done'))});
+  }
+  return {name:e[0],prescription:e[1],rest:e[2],sets};
+ });
+ const notes=prompt('Aggiungi eventuali note per questa seduta (facoltativo):','')||'';
+ const completedAt=Date.now();
+ data.sessions.push({id:'session-'+completedAt+'-'+Math.random().toString(36).slice(2,8),code:w.code,name:w.name,date:new Date(completedAt).toISOString(),startedAt:new Date(started).toISOString(),completedAt:new Date(completedAt).toISOString(),durationMs:completedAt-started,notes,exercises});
+ data.next=(current+1)%5;nextIndex=data.next;activeWorkoutStartedAt=null;save();goHome();alert('Seduta completata. La prossima sarà la seduta '+workouts[nextIndex].code+'.');
+}
+function showHistory(){
+ stopTimer();document.getElementById('home').classList.add('hidden');document.getElementById('workout').classList.add('hidden');document.getElementById('physiology').classList.add('hidden');document.getElementById('history').classList.remove('hidden');
+ document.getElementById('historyList').innerHTML=data.sessions.slice().reverse().map(s=>`<div class="historyitem" role="button" tabindex="0" style="cursor:pointer" onclick="showSessionDetail('${String(s.id||'').replace(/'/g,'')}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSessionDetail('${String(s.id||'').replace(/'/g,'')}')}"><b>Seduta ${escapeHtml(s.code)} · ${escapeHtml(s.name)}</b><div class="muted">${new Date(s.date).toLocaleString('it-IT')}</div><div class="muted">${s.exercises?'Durata: '+formatWorkoutDuration(s.durationMs):'Dettaglio non disponibile per questa vecchia registrazione'}</div></div>`).join('')||'<p>Non hai ancora completato sedute.</p>';
+}
+function showSessionDetail(id){
+ const s=data.sessions.find(x=>x.id===id);if(!s)return;
+ let html=`<div class="card"><button onclick="showHistory()">← Torna allo storico</button><h2>Seduta ${escapeHtml(s.code)} · ${escapeHtml(s.name)}</h2><p class="muted">${new Date(s.date).toLocaleString('it-IT')}</p>`;
+ if(s.exercises){html+=`<p><b>Durata:</b> ${formatWorkoutDuration(s.durationMs)}</p>`;
+  if(s.notes)html+=`<p><b>Note:</b> ${escapeHtml(s.notes)}</p>`;
+  html+=s.exercises.map(ex=>`<article class="card exercise"><h3>${escapeHtml(ex.name)}</h3><div class="muted">Obiettivo: ${escapeHtml(ex.prescription||'—')} · Recupero: ${escapeHtml(ex.rest||'—')}</div><div class="setrow"><span>Serie</span><span>Kg</span><span>Reps</span><span>RIR</span><span>Stato</span></div>${(ex.sets||[]).map(st=>`<div class="setrow"><b>${st.number}</b><span>${escapeHtml(st.kg||'—')}</span><span>${escapeHtml(st.reps||'—')}</span><span>${escapeHtml(st.rir||'—')}</span><span>${st.done?'✓ OK':'Non completata'}</span></div>`).join('')}</article>`).join('');
+ }else{html+='<p>I dettagli degli esercizi e delle serie non sono disponibili per questa registrazione precedente all’aggiornamento dello storico.</p>';}
+ html+=`<button class="danger" onclick="deleteSession('${String(s.id||'').replace(/'/g,'')}')">Elimina questa seduta</button></div>`;
+ document.getElementById('historyList').innerHTML=html;
+}
+function deleteSession(id){if(!confirm('Vuoi eliminare definitivamente questa seduta dallo storico?'))return;data.sessions=data.sessions.filter(s=>s.id!==id);save();showHistory();}
+
 </script></body></html>
